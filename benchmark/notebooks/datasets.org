@@ -1,0 +1,55 @@
+#+title: Datasets
+
+
+** Dataset n°1. MetaCyc v30.0 /Escherichia coli/ K-12 reactome
+
+<2026-09-28 Mon>
+
+To extract the list of reactions for this dataset, you will need a working installation of pathway-tools version 30.0.
+We ran the extraction on time "Mon Sep 28 09:24:33 2026 Europe/Paris".
+
+On my machine pathway-tools v30.0 is installed in a environment module, so we first load the environment:
+#+begin_src bash
+module load extenv/own
+module load pathway-tools/30.0
+create_ptools_local ./scratch/ptools/30.0
+eval $(use_ptools_local ./scratch/ptools/30.0)
+#+end_src
+
+Then, we open the Lisp interpreter:
+
+#+begin_src bash
+pathway-tools -lisp
+#+end_src
+
+Then, we export the list of reactions:
+
+#+begin_src bash
+mkdir -p ../data/dataset/ecocyc_v30.0
+#+end_src
+
+#+RESULTS:
+
+#+begin_src lisp
+(load "scripts/export_biocyc_reactions.lisp")
+(select-organism :org-id 'eco) ;; we select the ecocyc database
+(write-to-file "data/dataset/ecocyc_v30.0/ecocyc_reactions.tsv"
+               (frame-table (all-rxns :all))) ;; we dump the list of reactions
+#+end_src
+
+
+The list of reactions returned is the reactions listed by =(all-rxns)= Lisp function.
+
+We check we got the expected number of reactions:
+
+#+begin_src lisp
+(length (all-rxns :all))
+#+end_src
+: 3343
+
+#+begin_src bash
+wc -l ../data/dataset/ecocyc_v30.0/ecocyc_reactions.tsv
+#+end_src
+
+#+RESULTS:
+: 3343 ../data/dataset/ecocyc_v30.0/ecocyc_reactions.tsv

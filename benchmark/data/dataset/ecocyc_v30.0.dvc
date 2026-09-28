@@ -1,0 +1,6 @@
+outs:
+- md5: 1f0daa81cdb46c39b484c767712cf97f.dir
+  size: 43592
+  nfiles: 1
+  hash: md5
+  path: ecocyc_v30.0
