@@ -80,6 +80,14 @@ class MetabolismRuleContext:
     def pathway_ontology_parent_classes(self) -> list[str]:
         return self.kb.ontology_parent_class_of_pathway(self.pathway_id)
 
+    @property
+    def pathway_catalyzed_reactions(self) -> list[str]:
+        return [
+            reaction
+            for reaction in self.pathway_non_spontaneous_reactions
+            if reaction in self.catalyzed_reactions
+        ]
+
     def pathway_is_a(self, pathway_class: str) -> bool:
         for cls in self.pathway_ontology_parent_classes:
             if pathway_class == cls:
@@ -414,6 +422,9 @@ class PathwayScoreRule(ApplicableRule):
             pathway_score >= context.config["inference"]["pathway_score"]["threshold"]
         )
 
+    def apply(self, context):
+        return True
+
 
 class DefaultRule(ApplicableRule):
     ID = "default"
@@ -434,6 +445,7 @@ AVAILABLE_RULE_CLASSES = [
     TransportPathwayRule,
     ElectronTransferRule,
     PathwayInTaxonomicRangeRule,
+    PathwayOutTaxonomicRangeRule,
     PathwayDegradationMissingFirstRule,
     PathwayBiosynthesisMissingLastRule,
     MissingKeyReactionRule,
@@ -500,10 +512,14 @@ def infer_metabolism(reactome: set[str], taxon_id: int | None, config):
         linear_subpathways: dict[str, list[set[str]]] = read_list_mapping(
             config["reference"]["linear_subpathways"]["path"]
         )
+    else:
+        linear_subpathways = None
     if "reaction_specificity" in config["inference"]["rules"]:
         specific_reactions = read_mapping(
             config["reference"]["specific_reaction"]["path"]
         )
+    else:
+        specific_reactions = None
 
     rule_kit = MetabolismRuleKit(
         config, kb, reactome, taxon_id, taxonomy, linear_subpathways, specific_reactions

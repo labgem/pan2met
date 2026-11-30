@@ -13,17 +13,19 @@ class Rule(ABC):
     An abstract class to implement a rule
     """
 
+    ID = "abstract"
+
     def __init__(self):
         self.priority = 0
 
     def evaluate(self, context) -> bool:
-        raise NotImplementedError()
+        raise NotImplementedError(f"evaluate not implemented for rule {self.ID}")
 
     def before_apply(self, context):
         logger.info(f"Apply rule {self.ID} for {context.name}")
 
     def apply(self, context):
-        raise NotImplementedError()
+        raise NotImplementedError(f"apply not implemented for rule {self.ID}")
 
 
 class RuleEngine:

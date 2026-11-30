@@ -29,28 +29,36 @@ reaction_hole(Reaction) :- selected_reaction(Reaction)
 
 
 % define a seed reaction with seed(Reaction).
+{ seed(Reaction) : catalysis(Reaction) }.
 
-1 = { seed(Reaction) : catalysis(Reaction) }.
 
-reachable(Reaction) :- seed(Reaction).
-reachable(Reaction1) :- selected_reaction(Reaction1)
+reachable(Seed, Seed) :- seed(Seed). % we define a connected component reachable(Reaction, Component)
+reachable(Reaction1, Component) :- selected_reaction(Reaction1)
                      , selected_reaction(Reaction2)
                      , reaction_product(Reaction1, Metabolite)
                      , reaction_reactant(Reaction2, Metabolite)
-                     , reachable(Reaction2).
+                     , reachable(Reaction2, Component).
 
-reachable(Reaction1) :- selected_reaction(Reaction1)
+reachable(Reaction1, Component) :- selected_reaction(Reaction1)
                      , selected_reaction(Reaction2)
                      , reaction_reactant(Reaction1, Metabolite)
                      , reaction_product(Reaction2, Metabolite)
-                     , reachable(Reaction2).
+                     , reachable(Reaction2, Component).
+
+% we ensure no duplicate connected components
+Component1 = Component2 :- reachable(Reaction, Component1) , reachable(Reaction, Component2).
+
+% we choose the seed reaction as the name of the component that is the smallest, to try to reduce the possibilities
+% also known as symetry breaking
+% :- reachable(Reaction, Component1) , reachable(Reaction, Component2) .
+
 
 % ensure all selected reaction are in the same component
-:- selected_reaction(Reaction)
-   , not reachable(Reaction).
+%:- selected_reaction(Reaction)
+%   , not reachable(Reaction).
 
-:- selected_reaction(Reaction)
-   , potential_hole(Reaction).
+%:- selected_reaction(Reaction)
+%   , potential_hole(Reaction).
 
 %
 potential_hole(Reaction) :- reaction(Reaction)
