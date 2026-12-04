@@ -1,0 +1,403 @@
+#+title: PathoLogic vs pan2met on EcoCyc v30.0
+
+* Running PathoLogic
+
+#+begin_src bash
+mkdir -p ../scratch/ptools/30.0/inputs/ecocyc_30.0_reactions
+#+end_src
+
+#+RESULTS:
+
+#+begin_src bash :results raw :wrap example :exports both
+awk -f ../scripts/create_pathologic.awk \
+    ../data/dataset/ecocyc_v30.0/ecocyc_reactions.tsv \
+    >../scratch/ptools/30.0/inputs/ecocyc_30.0_reactions/test.pf
+#+end_src
+
+#+RESULTS:
+#+begin_example
+#+end_example
+
+
+#+begin_src bash :results raw :wrap example :exports both
+cat ../scratch/ptools/30.0/inputs/ecocyc_30.0_reactions/organism-params.dat
+#+end_src
+
+#+RESULTS:
+#+begin_example
+ID	test
+STORAGE	FILE
+NAME	test1
+ABBREV-NAME test
+STRAIN	test
+CREATE?	T
+DOMAIN	TAX-562
+RANK	species
+AUTHOR	pan2met developer
+#+end_example
+
+
+#+begin_src bash :results raw :wrap example :exports both
+cat ../scratch/ptools/30.0/inputs/ecocyc_30.0_reactions/genetic-elements.dat
+#+end_src
+
+#+RESULTS:
+#+begin_example
+ID	test-organism
+NAME	test-organism
+TYPE	:CHRSM
+CIRCULAR?	Y
+ANNOT-FILE	test.pf
+SEQ-FILE	test.fasta
+//
+#+end_example
+
+
+#+begin_src bash :results raw :wrap example :exports both
+pathway-tools -patho scratch/ptools/30.0/inputs/ecocyc_30.0_reactions/
+#+end_src
+
+
+** To extract the list of pathways
+
+#+begin_src bash
+mkdir -p ../scratch/test1
+#+end_src
+
+#+RESULTS:
+
+#+begin_src bash :results raw :wrap example :exports both
+(load "scripts/export_biocyc_reactions.lisp")
+(select-organism :org-id 'test1) ;; we select the ecocyc database
+(write-to-file "scratch/test1/pathologic_ecocyc_reactions.tsv"
+               (frame-table (all-rxns :all))) ;; we dump the list of reactions
+#+end_src
+
+
+#+begin_src bash
+wc -l ../scratch/test1/pathologic_ecocyc_reactions.tsv
+#+end_src
+
+#+RESULTS:
+: 3084 ../scratch/test1/pathologic_ecocyc_reactions.tsv
+
+
+
+PathoLogic seems to slightly over-predict, which is expected, as we give the set of reactions from EcoCyc.
+
+Let's see how this set compare to the reference EcoCyc set:
+
+#+name: set_summary_stat
+#+begin_src bash
+function set_summary_stat() {
+    local a
+    local b
+    local intersection
+    local union
+    local a_only
+    local b_only
+    a="$1"
+    b="$2"
+    intersection=$(comm -12 "${a}" "${b}" | wc -l)
+    union=$(comm "${a}" "${b}" | wc -l)
+    a_only=$(comm -23 "${a}" "${b}" | wc -l)
+    b_only=$(comm -13 "${a}" "${b}" | wc -l)
+    echo "a: ${a}"
+    echo "b: ${b}"
+    echo "|a|: $(cat "${a}" | wc -l)"
+    echo "|b|: $(cat "${b}" | wc -l)"
+    echo "union: ${union}"
+    echo "intersection: ${intersection}"
+    echo "specific to a: ${a_only}"
+    echo "specific to b: ${b_only}"
+}
+#+end_src
+
+#+begin_src bash :results raw :wrap example :exports both
+sort ../data/dataset/ecocyc_v30.0/ecocyc_reactions.tsv > ../scratch/ecocyc_reactions_s.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+#+end_example
+
+#+begin_src bash :results raw :wrap example :exports both
+sort ../scratch/test1/pathologic_ecocyc_reactions.tsv > ../scratch/test1/pathologic_ecocyc_reactions_s.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+#+end_example
+
+
+
+
+#+begin_src bash :results raw :wrap example :exports both :wrap example :noweb strip-export
+<<set_summary_stat>>
+set_summary_stat ../scratch/ecocyc_reactions_s.tsv ../scratch/test1/pathologic_ecocyc_reactions_s.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+a: ../scratch/ecocyc_reactions_s.tsv
+b: ../scratch/test1/pathologic_ecocyc_reactions_s.tsv
+|a|: 3343
+|b|: 3084
+union: 3479
+intersection: 2948
+specific to a: 395
+specific to b: 136
+#+end_example
+
+
+#+name: true_set_predicted_set
+#+begin_src bash
+function true_set_predicted_set() {
+    local a
+    local b
+    local intersection
+    local union
+    local a_only
+    local b_only
+    local precision
+    local recall
+    local f1_score
+    a="$1"
+    b="$2"
+    intersection=$(comm -12 "${a}" "${b}" | wc -l)
+    union=$(comm "${a}" "${b}" | wc -l)
+    a_only=$(comm -23 "${a}" "${b}" | wc -l)
+    b_only=$(comm -13 "${a}" "${b}" | wc -l)
+    total=$(cat "${a}" | wc -l)
+    precision=$(awk "BEGIN { print ${intersection} / (${intersection} + ${b_only}) }")
+    recall=$(awk "BEGIN { print ${intersection} / ${total} }")
+    f1_score=$(awk "BEGIN { print 2 * ${precision} * ${recall} / (${precision} + ${recall}) }")
+    echo "precision (TP / (TP + FP)): ${precision}"
+    echo "recall (TP / (FN + TP)): ${recall}"
+    echo "F1-score: ${f1_score}"
+}
+#+end_src
+
+#+RESULTS: true_set_predicted_set
+
+
+#+begin_src bash :results raw :wrap example :exports both :noweb strip-export
+<<true_set_predicted_set>>
+
+true_set_predicted_set ../scratch/ecocyc_reactions_s.tsv ../scratch/test1/pathologic_ecocyc_reactions_s.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+precision (TP / (TP + FP)): 0.955901
+recall (TP / (FN + TP)): 0.881843
+F1-score: 0.91738
+#+end_example
+
+
+
+* Running pan2met
+
+As pan2met (git revision =94a7b08=) provides varying behavior depending on the configuration, we will lock a configuration file for this test, with a configuration that is expected to give the results the closest to the PathoLogic algorithm, as of the current pan2met implementation.
+
+#+begin_src bash :wrap example :results output
+cat ../conf/pan2met_config_test1.yaml
+#+end_src
+
+#+RESULTS:
+#+begin_example
+genomic_context:
+    transitive_distance: 3
+    local_edge_jaccard_threshold: 0.8
+
+inference:
+    rules:
+        - in_taxonomic_range
+        - out_taxonomic_range
+        - transport_pathway
+        - electron_transfer_pathway
+        - all_reactions_missing
+        - all_reactions_catalyzed
+        - degradation_pathway_missing_first
+        - biosynthesis_pathway_missing_last
+        - key_reaction_missing
+        - linear_subpathway_specificity
+        - reaction_specificity
+        - pathway_score
+    pathway_score:
+        threshold: 0.15
+        # this value must be > 1 to be effective.
+        taxonomic_range_boost: 1.2
+        # must be above 1 too.
+        neighbor_species_boost: 1.2
+        components:
+            - uniqueness
+            - key_reaction
+            - taxonomic_range_boost
+            - neighbor_species_boost
+
+reference:
+    ncbi_taxonomy: /mnt/shared/bank/NCBI-Taxonomy/taxdmp_2026-01-01
+    knowledge_base: metabiantes
+    metabiantes:
+        database: /mnt/shared/bank/metabiantes_metacyc_29.5.db
+    biopax_folder:
+        path: ./tests/data/biopax-specification/Level3/examples
+    linear_subpathways:
+        path: ./tmp/specific_linear_subpathways.tsv
+    specific_reaction:
+        path: ./tmp/specific_reaction.tsv
+#+end_example
+
+
+#+begin_src bash :results raw :wrap example :exports both
+pan2met \
+    -c ./conf/pan2met_config_test1.yaml metabolism \
+    --reactions "./data/dataset/ecocyc_v30.0/ecocyc_reactions.tsv" \
+    --output "./scratch/test1/pan2met_ecocyc_pathways.tsv" \
+    --taxon-id 562
+#+end_src
+
+#+RESULTS:
+#+begin_example
+#+end_example
+
+#+begin_src bash :results raw :wrap example :exports both
+wc -l ../scratch/ecocyc_reactions_s.tsv
+wc -l ../scratch/test1/pan2met_ecocyc_pathways.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+3343 ../scratch/ecocyc_reactions_s.tsv
+660 ../scratch/test1/pan2met_ecocyc_pathways.tsv
+#+end_example
+
+To extract the list of reaction predicted for this prediction of pathway, we will simply project the list of reactions.
+
+#+begin_src bash
+cp /mnt/shared/bank/metabiantes_metacyc_30.0.db /tmp/metabiantes_metacyc_30.0.db
+#+end_src
+
+#+RESULTS:
+
+#+begin_src bash
+sqlite3 /tmp/metabiantes_metacyc_30.0.db <<< "CREATE TABLE pan2met_pathways (id TEXT);"
+#+end_src
+
+#+RESULTS:
+
+#+begin_src bash
+sqlite3 /tmp/metabiantes_metacyc_30.0.db <<< "
+.mode csv
+.import ../scratch/test1/pan2met_ecocyc_pathways.tsv pan2met_pathways
+"
+#+end_src
+
+#+RESULTS:
+
+#+begin_src bash :results raw :wrap example :exports both
+sqlite3 -csv /tmp/metabiantes_metacyc_30.0.db <<< "
+SELECT DISTINCT reaction.id
+FROM reaction
+INNER JOIN pathway_reaction
+ON pathway_reaction.reaction_id = reaction.id
+INNER JOIN pan2met_pathways
+ON pan2met_pathways.id = pathway_reaction.pathway_id;
+" > ../scratch/test1/pan2met_ecocyc_reactions.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+#+end_example
+
+
+#+begin_src bash
+wc -l ../scratch/test1/pan2met_ecocyc_reactions.tsv
+#+end_src
+
+#+RESULTS:
+: 1721 ../scratch/test1/pan2met_ecocyc_reactions.tsv
+
+
+#+begin_src bash :results raw :wrap example :exports both :noweb strip-export
+<<set_summary_stat>>
+export LC_ALL=C
+sort -u ../scratch/test1/pan2met_ecocyc_reactions.tsv  | sed -e 's/\r//' > ../scratch/test1/pan2met_ecocyc_reactions_s.tsv
+sort -u ../data/dataset/ecocyc_v30.0/ecocyc_reactions.tsv > ../scratch/test1/ecocyc_reactions_s.tsv
+
+set_summary_stat ../scratch/test1/ecocyc_reactions_s.tsv ../scratch/test1/pan2met_ecocyc_reactions_s.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+a: ../scratch/test1/ecocyc_reactions_s.tsv
+b: ../scratch/test1/pan2met_ecocyc_reactions_s.tsv
+|a|: 3343
+|b|: 1721
+union: 3813
+intersection: 1251
+specific to a: 2092
+specific to b: 470
+#+end_example
+
+<2026-12-01 Tue> It is not expected that no reaction are shared between ecocyc_reactions and the predicted set of reactions from pan2met.
+
+
+#+begin_src bash :results raw :wrap example :exports both :noweb strip-export
+<<true_set_predicted_set>>
+
+true_set_predicted_set ../scratch/test1/ecocyc_reactions_s.tsv ../scratch/test1/pan2met_ecocyc_reactions_s.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+precision (TP / (TP + FP)): 0.582801
+recall (TP / (FN + TP)): 0.30003
+F1-score: 0.39613
+#+end_example
+
+
+** For pathways
+
+
+#+begin_src lisp
+(load "scripts/export_biocyc_reactions.lisp")
+(select-organism :org-id 'eco) ;; we select the ecocyc database
+(write-to-file "data/dataset/ecocyc_v30.0/pathways.tsv"
+               (frame-table (get-class-all-instances '|Pathways|))) ;; we dump the list of reactions
+#+end_src
+
+
+#+begin_src bash :results raw :wrap example :exports both :noweb strip-export
+<<set_summary_stat>>
+export LC_ALL=C
+sort ../data/dataset/ecocyc_v30.0/pathways.tsv > ../data/dataset/ecocyc_v30.0/pathways_s.tsv
+sort ../scratch/test1/pan2met_ecocyc_pathways.tsv > ../scratch/test1/pan2met_ecocyc_pathways_s.tsv
+set_summary_stat  ../data/dataset/ecocyc_v30.0/pathways_s.tsv ../scratch/test1/pan2met_ecocyc_pathways_s.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+a: ../data/dataset/ecocyc_v30.0/pathways_s.tsv
+b: ../scratch/test1/pan2met_ecocyc_pathways_s.tsv
+|a|: 479
+|b|: 660
+union: 714
+intersection: 425
+specific to a: 54
+specific to b: 235
+#+end_example
+
+#+begin_src bash :results raw :wrap example :exports both :noweb strip-export
+<<true_set_predicted_set>>
+export LC_ALL=C
+true_set_predicted_set ../data/dataset/ecocyc_v30.0/pathways_s.tsv ../scratch/test1/pan2met_ecocyc_pathways_s.tsv
+#+end_src
+
+#+RESULTS:
+#+begin_example
+precision (TP / (TP + FP)): 0.643939
+recall (TP / (FN + TP)): 0.887265
+F1-score: 0.746268
+#+end_example
